@@ -98,10 +98,39 @@
             display:flex; align-items:center; gap:5px; backdrop-filter:blur(8px); pointer-events:none; }
 
         /* ── CAROUSEL ── */
-        .carousel-badge { position:absolute; z-index:4; top:8px; inset-inline-end:8px;
-            background:rgba(0,0,0,0.62); color:#fff; font-size:0.7rem; font-weight:700;
-            padding:4px 8px; border-radius:20px; display:flex; align-items:center; gap:5px;
-            backdrop-filter:blur(8px); pointer-events:none; }
+        /* carousel inside the card: swipeable, next picture peeks in from the side */
+        .post-media.is-carousel { padding:0; }
+        .car-track { display:flex; gap:6px; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory;
+            overscroll-behavior-x:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+        .car-track::-webkit-scrollbar { display:none; }
+        .car-track:focus-visible { outline:3px solid var(--blue); outline-offset:-3px; }
+        .car-slide { flex:0 0 88%; scroll-snap-align:start; aspect-ratio:4/5; }
+        .post-media.is-carousel .car-slide img { width:100%; height:100%; object-fit:contain; transform:none; }
+        .car-arrow { position:absolute; z-index:5; top:50%; transform:translateY(-50%);
+            width:44px; height:44px; border-radius:50%; border:none; cursor:pointer;
+            background:#fff; color:#181719; display:flex; align-items:center; justify-content:center;
+            box-shadow:0 3px 14px rgba(14,14,17,.32); transition:opacity .2s; }
+        .car-arrow svg { width:20px; height:20px; }
+        .car-arrow:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+        .car-arrow.prev { inset-inline-start:10px; }
+        .car-arrow.next { inset-inline-end:10px; }
+        .car-arrow[disabled] { opacity:0; pointer-events:none; }
+        .car-head { display:flex; align-items:center; gap:12px; padding:12px 16px; background:#2f6f94; color:#fff; }
+        .car-head svg { width:30px; height:30px; flex-shrink:0; }
+        .car-head strong { display:block; font-size:1.08rem; font-weight:800; line-height:1.5; }
+        .car-head span { display:block; font-size:0.82rem; line-height:1.5; }
+        .car-num { margin-inline-start:auto; font-size:0.95rem; font-weight:800; direction:ltr; }
+        .car-thumbs { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; padding:12px 16px 14px;
+            background:var(--white05); border-bottom:1px solid var(--white10); }
+        .car-thumb { position:relative; padding:0; border:none; border-radius:8px; overflow:hidden; cursor:pointer;
+            background:var(--cream); aspect-ratio:4/5; }
+        .car-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+        .car-thumb b { position:absolute; bottom:4px; inset-inline-start:4px; min-width:24px; height:24px; padding:0 6px;
+            border-radius:12px; background:#fff; color:#181719; font-size:0.82rem; font-weight:800; line-height:24px; text-align:center;
+            box-shadow:0 1px 5px rgba(14,14,17,.35); }
+        .car-thumb.on { outline:3px solid #2f6f94; outline-offset:2px; }
+        .car-thumb.on b { background:#2f6f94; color:#fff; }
+        .car-thumb:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
         .lb-carousel { display:flex; flex-direction:column; align-items:center; }
         .lb-slides { position:relative; display:flex; align-items:center; justify-content:center; }
         .lb-slides img { max-width:100%; max-height:76vh; border-radius:10px; display:block; }
@@ -622,17 +651,24 @@ POSTS.forEach(post => {
     } else if (post.type === 'carousel') {
         const imgs = carouselImages(post);
         mediaHtml = `
-        <div class="post-media" onclick="openLightbox(${post.num},event)">
-            <img src="${bustUrl(imgs[0])}" loading="lazy" alt="بوست ${post.num}">
-            <div class="carousel-badge">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                    <rect x="8" y="3" width="13" height="13" rx="2"/><path d="M3 8v11a2 2 0 0 0 2 2h11"/>
-                </svg>${imgs.length}
+        ${imgs.length > 1 ? `<div class="car-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="3" width="13" height="13" rx="2"/><path d="M3 8v11a2 2 0 0 0 2 2h11"/></svg>
+            <div><strong>بوست واحد فيه ${picsLabel(imgs.length)}</strong><span>اضغط على أي رقم لتشوفها كبيرة</span></div>
+            <b class="car-num">#${post.num}</b>
+        </div>` : ''}
+        <div class="post-media is-carousel" onclick="openLightbox(${post.num},event)">
+            <div class="car-track" id="car-${post.num}" tabindex="0" role="group" aria-label="كاروسيل من ${picsLabel(imgs.length)}">
+                ${imgs.map((u, i) => `<div class="car-slide" data-slide="${i}"><img src="${bustUrl(u)}" loading="lazy" alt="بوست ${post.num}، صورة ${i + 1} من ${imgs.length}"></div>`).join('')}
             </div>
-            <button class="media-expand-btn" onclick="openLightbox(${post.num},event)" title="عرض كامل">${expandIcon}</button>
+            ${imgs.length > 1 ? `
+            <button class="car-arrow prev" id="carprev-${post.num}" onclick="cardSlide(${post.num},-1,event)" disabled aria-label="الصورة السابقة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 5 16 12 9 19"/></svg></button>
+            <button class="car-arrow next" id="carnext-${post.num}" onclick="cardSlide(${post.num},1,event)" aria-label="الصورة التالية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg></button>` : ''}
             <div class="card-status-overlay" id="overlay-${post.num}"></div>
-            <span class="post-num">#${post.num}</span>
-        </div>`;
+            ${imgs.length > 1 ? '' : `<span class="post-num">#${post.num}</span>`}
+        </div>
+        ${imgs.length > 1 ? `<div class="car-thumbs" id="carthumbs-${post.num}">
+            ${imgs.map((u, i) => `<button class="car-thumb${i ? '' : ' on'}" onclick="goCardSlide(${post.num},${i},event)" aria-label="صورة ${i + 1} من ${imgs.length}"><img src="${bustUrl(u)}" loading="lazy" alt=""><b>${i + 1}</b></button>`).join('')}
+        </div>` : ''}`;
     } else {
         mediaHtml = `
         <div class="post-media" onclick="openLightbox(${post.num},event)">
@@ -680,6 +716,7 @@ POSTS.forEach(post => {
         <div id="note-text-${post.num}"></div>
     </div>`;
     grid.appendChild(card);
+    if (post.type === 'carousel') watchCardCarousel(post.num);
 });
 
 // Re-attach IntersectionObserver for entrance animations
@@ -889,7 +926,8 @@ function openLightbox(num, e) {
             dl.href = post.video; dl.download = `gendome-post-${num}.mp4`;
         }
     } else if (post.type === 'carousel') {
-        lbSlide = 0;
+        const picked = e && e.target.closest('.car-slide');
+        lbSlide = picked ? +picked.dataset.slide : cardSlideIndex(num);
         renderSlide(post);
     } else {
         mediaEl.innerHTML = `<img src="${bustUrl(post.img)}" alt="بوست ${num}">`;
@@ -918,6 +956,55 @@ let lbSlide = 0;                       // فهرس الشريحة المعروض
 function carouselImages(post) {
     if (Array.isArray(post.images) && post.images.length) return post.images;
     return post.img ? [post.img] : [];
+}
+
+function picsLabel(n) {
+    return n === 1 ? 'صورة' : n === 2 ? 'صورتين' : n <= 10 ? `${n} صور` : `${n} صورة`;
+}
+
+// الكاروسيل داخل البطاقة: رقم الصورة الظاهرة حسب مكان السحب
+function cardSlideIndex(num) {
+    const t = document.getElementById(`car-${num}`);
+    if (!t || t.children.length < 2) return 0;
+    const step = Math.abs(t.children[1].offsetLeft - t.children[0].offsetLeft);
+    return step ? Math.min(t.children.length - 1, Math.round(Math.abs(t.scrollLeft) / step)) : 0;
+}
+
+function cardSlide(num, dir, e) {
+    if (e) e.stopPropagation();
+    const t = document.getElementById(`car-${num}`);
+    goCardSlide(num, (t._goingTo ?? cardSlideIndex(num)) + dir);
+}
+
+function goCardSlide(num, to, e) {
+    if (e) e.stopPropagation();
+    const t = document.getElementById(`car-${num}`);
+    const i = Math.max(0, Math.min(t.children.length - 1, to));
+    t._goingTo = i;                       // كبسات ورا بعض تنحسب كلها حتى قبل ما تخلص الحركة
+    clearTimeout(t._goingTimer);
+    t._goingTimer = setTimeout(() => { t._goingTo = undefined; }, 700);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    t.scrollTo({ left: t.children[i].offsetLeft - t.children[0].offsetLeft, behavior: calm ? 'auto' : 'smooth' });
+}
+
+function watchCardCarousel(num) {
+    const t = document.getElementById(`car-${num}`);
+    const n = t.children.length;
+    const first = t.querySelector('img');
+    const fit = () => { if (first.naturalWidth) [...t.children].forEach(c => c.style.aspectRatio = `${first.naturalWidth}/${first.naturalHeight}`); };
+    if (first && first.complete) fit(); else if (first) first.addEventListener('load', fit);
+    if (n < 2) { if (n) t.children[0].style.flexBasis = '100%'; return; }
+    t.addEventListener('scroll', () => {
+        const i = cardSlideIndex(num);
+        document.getElementById(`carprev-${num}`).disabled = i === 0;
+        document.getElementById(`carnext-${num}`).disabled = i === n - 1;
+        [...document.getElementById(`carthumbs-${num}`).children].forEach((d, k) => d.classList.toggle('on', k === i));
+    }, { passive: true });
+    t.addEventListener('pointerdown', () => { t._goingTo = undefined; }, { passive: true });
+    t.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); cardSlide(num, 1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); cardSlide(num, -1); }
+    });
 }
 
 function renderSlide(post) {
