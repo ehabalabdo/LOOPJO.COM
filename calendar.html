@@ -131,9 +131,24 @@
         .car-thumb.on { outline:3px solid #2f6f94; outline-offset:2px; }
         .car-thumb.on b { background:#2f6f94; color:#fff; }
         .car-thumb:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+        /* ── STORIES — the same day's stories, under the post picture ── */
+        .st-box { padding:12px 16px 14px; background:#f3edf7; border-bottom:1px solid var(--white10); }
+        .st-head { display:flex; align-items:center; gap:12px; color:#5d3a75; }
+        .st-head strong { display:block; font-size:1.02rem; font-weight:800; line-height:1.5; }
+        .st-head div span { display:block; font-size:0.82rem; line-height:1.5; color:var(--white70); }
+        .st-row { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; }
+        .st-thumb { position:relative; padding:3px; border:2.5px solid #8a4fa8; border-radius:14px; background:#fff; cursor:pointer;
+            aspect-ratio:9/16; display:block; width:100%; }
+        .st-thumb img { width:100%; height:100%; object-fit:cover; display:block; border-radius:9px; background:var(--cream); }
+        .st-thumb:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+        .st-more { position:absolute; inset:3px; border-radius:9px; background:rgba(24,18,30,.62); color:#fff; direction:ltr;
+            display:flex; align-items:center; justify-content:center; font-family:inherit; font-size:1.35rem; font-weight:800; }
+        .st-head .st-thumb { width:74px; flex-shrink:0; }
+        .st-play { width:100%; height:100%; border-radius:9px; background:#2a1b36; color:#fff; display:flex; align-items:center; justify-content:center; }
+        .st-play svg { width:26px; height:26px; }
         .lb-carousel { display:flex; flex-direction:column; align-items:center; }
         .lb-slides { position:relative; display:flex; align-items:center; justify-content:center; }
-        .lb-slides img { max-width:100%; max-height:76vh; border-radius:10px; display:block; }
+        .lb-slides img, .lb-slides video { max-width:100%; max-height:76vh; border-radius:10px; display:block; }
         .lb-dots { display:flex; gap:7px; justify-content:center; margin-top:12px; }
         .lb-dots i { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.3);
             transition:background .2s, transform .2s; cursor:pointer; display:block; }
@@ -471,6 +486,7 @@
     <div class="stat-pill" id="stat-dates-pill" style="display:none"><span class="dot dot-blue"></span> <span id="stat-dates"></span></div>
     <div class="stat-pill"><span class="dot dot-mint"></span> Instagram · Facebook</div>
     <div class="stat-pill"><span class="dot dot-purple"></span> <span id="stat-videos">0</span> فيديوهات</div>
+    <div class="stat-pill" id="stat-stories-pill" style="display:none"><span class="dot dot-purple"></span> <span id="stat-stories"></span></div>
 </div>
 
 <div class="calendar-grid" id="grid"></div>
@@ -521,6 +537,7 @@
             <button class="edit-chip" id="chip-caption" onclick="selectChip('caption')">📝 الكابشن</button>
             <button class="edit-chip" id="chip-media"   onclick="selectChip('media')">🖼 الصورة / الفيديو</button>
             <button class="edit-chip" id="chip-both"    onclick="selectChip('both')">✏ الاثنين</button>
+            <button class="edit-chip" id="chip-story"   onclick="selectChip('story')" style="display:none">📱 الستوري</button>
         </div>
         <div class="modal-label">اكتب التعديل المطلوب:</div>
         <textarea class="modal-textarea" id="modal-textarea" placeholder="اكتب تفاصيل التعديل..." rows="4"></textarea>
@@ -681,6 +698,7 @@ POSTS.forEach(post => {
 
     card.innerHTML = `
     ${mediaHtml}
+    ${storiesHtml(post)}
     <div class="post-body">
         <div class="post-date-row">
             <div class="post-date">
@@ -754,6 +772,11 @@ async function initPage() {
     const videos = POSTS.filter(p => p.type === 'video').length;
     document.getElementById('stat-total').textContent = total;
     document.getElementById('stat-videos').textContent = videos;
+    const stories = POSTS.reduce((n, p) => n + storyList(p).length, 0);
+    if (stories) {
+        document.getElementById('stat-stories').textContent = storiesLabel(stories);
+        document.getElementById('stat-stories-pill').style.display = '';
+    }
     if (total > 0) {
         document.getElementById('stats-bar').style.display = '';
         const dates = POSTS.map(p => p.date);
@@ -908,6 +931,7 @@ function openLightbox(num, e) {
     stopAllCardVideos();    // لا يبقى صوت من بطاقة في الخلفية
     clearLightboxMedia();   // أوقف ما كان معروضاً قبل استبداله
     lbCurrentNum = num;
+    lbStory = false;
     const post = POSTS.find(p => p.num === num);
 
     document.getElementById('lb-title').textContent = `بوست #${num} · ${post.product}`;
@@ -946,12 +970,58 @@ function closeLightbox() {
     document.body.style.overflow = '';
     clearLightboxMedia();   // يوقف <video> ويقتل إطار Drive بالصوت
     lbCurrentNum = null;
+    lbStory = false;
     lbSlide = 0;
 }
 
 
 // ── CAROUSEL ──────────────────────────────────────────────────────────────────
 let lbSlide = 0;                       // فهرس الشريحة المعروضة
+
+let lbStory = false;                   // المعروض ستوريات اليوم، مش البوست نفسه
+
+// ── STORIES ── post.stories = روابط صور أو فيديو، بالترتيب. بدونها ما بيظهر إشي
+function storyList(post) { return Array.isArray(post.stories) ? post.stories : []; }
+function isStoryVideo(url) { return /\.(mp4|mov|webm)([?#]|$)/i.test(url); }
+function storiesLabel(n) {
+    return n === 1 ? 'ستوري وحدة' : n === 2 ? 'ستوريتين' : n <= 10 ? `${n} ستوريات` : `${n} ستوري`;
+}
+
+function storiesHtml(post) {
+    const s = storyList(post);
+    if (!s.length) return '';
+    const inner = u => isStoryVideo(u)
+        ? '<span class="st-play"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21"/></svg></span>'
+        : `<img src="${bustUrl(u)}" loading="lazy" alt="">`;
+    const thumb = (u, i, more) => `<button class="st-thumb" onclick="openStory(${post.num},${i},event)" aria-label="ستوري ${i + 1} من ${s.length}">${inner(u)}${more ? `<b class="st-more">+${more}</b>` : ''}</button>`;
+    if (s.length === 1) return `<div class="st-box"><div class="st-head">${thumb(s[0], 0)}
+        <div><strong>ستوري هاليوم</strong><span>${isStoryVideo(s[0]) ? 'الفيديو نفسه بينزل ستوري' : 'اضغط على الصورة لتشوفها كبيرة'}</span></div></div></div>`;
+    const more = s.length > 4 ? s.length - 3 : 0;
+    return `<div class="st-box"><div class="st-head"><div><strong>ستوري هاليوم: ${storiesLabel(s.length)}</strong><span>بينزلوا ورا بعض، اضغط لتشوفهم كلهم</span></div></div>
+        <div class="st-row">${s.slice(0, 4).map((u, i) => thumb(u, i, i === 3 ? more : 0)).join('')}</div></div>`;
+}
+
+function openStory(num, i, e) {
+    if (e) e.stopPropagation();
+    const post = POSTS.find(p => p.num === num);
+    stopAllCardVideos();
+    lbCurrentNum = num;
+    lbStory = true;
+    lbSlide = i;
+    document.getElementById('lb-title').textContent = 'ستوري';
+    document.getElementById('lb-date').textContent = `${post.dayAr}، ${post.date}`;
+    document.getElementById('lb-caption').textContent = '';
+    renderSlide(post);
+    document.getElementById('lb-backdrop').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    if (!document.querySelector('.lb-swipe-hint')) showSwipeHint();
+}
+
+// صور اللايت بوكس الحالية: ستوريات اليوم أو صور الكاروسيل (فاضي = بوست عادي)
+function lbSlides(post) {
+    if (!post) return [];
+    return lbStory ? storyList(post) : post.type === 'carousel' ? carouselImages(post) : [];
+}
 
 function carouselImages(post) {
     if (Array.isArray(post.images) && post.images.length) return post.images;
@@ -1008,32 +1078,34 @@ function watchCardCarousel(num) {
 }
 
 function renderSlide(post) {
-    const imgs = carouselImages(post);
+    const imgs = lbSlides(post);
+    clearLightboxMedia();                 // صوت ستوري الفيديو ما بيضل شغّال بعد التنقّل
     if (lbSlide < 0) lbSlide = 0;
     if (lbSlide > imgs.length - 1) lbSlide = imgs.length - 1;
     const mediaEl = document.getElementById('lb-media');
     mediaEl.innerHTML = `
       <div class="lb-carousel">
         <div class="lb-slides">
-            <img src="${bustUrl(imgs[lbSlide])}" alt="بوست ${post.num} — صورة ${lbSlide + 1}">
-            <span class="lb-counter">${lbSlide + 1}/${imgs.length}</span>
+            ${isStoryVideo(imgs[lbSlide])
+                ? `<video src="${imgs[lbSlide]}" controls autoplay playsinline></video>`
+                : `<img src="${bustUrl(imgs[lbSlide])}" alt="${lbStory ? 'ستوري' : 'بوست'} ${post.num} — صورة ${lbSlide + 1}">`}
+            ${imgs.length > 1 ? `<span class="lb-counter">${lbSlide + 1}/${imgs.length}</span>` : ''}
             <button class="slide-arrow prev" onclick="slideNav(-1,event)" ${lbSlide === 0 ? 'disabled' : ''} aria-label="السابق">&#8250;</button>
             <button class="slide-arrow next" onclick="slideNav(1,event)" ${lbSlide === imgs.length - 1 ? 'disabled' : ''} aria-label="التالي">&#8249;</button>
         </div>
         <div class="lb-dots">
-            ${imgs.map((_, i) => `<i class="${i === lbSlide ? 'on' : ''}" onclick="goSlide(${i},event)"></i>`).join('')}
+            ${imgs.length > 1 ? imgs.map((_, i) => `<i class="${i === lbSlide ? 'on' : ''}" onclick="goSlide(${i},event)"></i>`).join('') : ''}
         </div>
       </div>`;
     const dl = document.getElementById('lb-download');
     dl.href = imgs[lbSlide];
-    dl.download = `post-${post.num}-${lbSlide + 1}.jpg`;
+    dl.download = `${lbStory ? 'story' : 'post'}-${post.num}-${lbSlide + 1}.${isStoryVideo(imgs[lbSlide]) ? 'mp4' : 'jpg'}`;
 }
 
 function slideNav(dir, e) {
     if (e) e.stopPropagation();
     const post = POSTS.find(p => p.num === lbCurrentNum);
-    if (!post || post.type !== 'carousel') return;
-    const imgs = carouselImages(post);
+    const imgs = lbSlides(post);
     const next = lbSlide + dir;
     if (next < 0 || next > imgs.length - 1) return;
     lbSlide = next;
@@ -1051,8 +1123,8 @@ function goSlide(i, e) {
 // true إذا بقي شرائح في هذا الاتجاه — تُستخدم لتقرير: شريحة أم منشور؟
 function hasMoreSlides(dir) {
     const post = POSTS.find(p => p.num === lbCurrentNum);
-    if (!post || post.type !== 'carousel') return false;
-    const n = carouselImages(post).length;
+    const n = lbSlides(post).length;
+    if (!n) return false;
     return dir > 0 ? lbSlide < n - 1 : lbSlide > 0;
 }
 
@@ -1060,12 +1132,15 @@ function lbNav(dir) {
     // داخل كاروسيل: تنقّل بين الصور أولاً، وعند آخر صورة انتقل للمنشور التالي
     if (hasMoreSlides(dir)) { slideNav(dir); return; }
     const idx = POSTS.findIndex(p => p.num === lbCurrentNum);
-    const nextPost = POSTS[idx + dir];
+    let j = idx + dir;
+    while (lbStory && POSTS[j] && !storyList(POSTS[j]).length) j += dir;   // بالستوري: لليوم الجاي اللي فيه ستوري
+    const nextPost = POSTS[j];
+    const inStory = lbStory;
     if (!nextPost) return;
     const wrap = document.getElementById('lb-media');
     wrap.style.opacity = '0';
     setTimeout(() => {
-        openLightbox(nextPost.num, null);
+        if (inStory) openStory(nextPost.num, 0); else openLightbox(nextPost.num, null);
         wrap.style.opacity = '';
     }, 180);
 }
@@ -1098,12 +1173,14 @@ function openRejectModal(num) {
     document.getElementById('modal-textarea').value = state[num].note || '';
     // reset chips
     selectedEditType = null;
-    ['caption','media','both'].forEach(t => document.getElementById('chip-'+t).classList.remove('selected'));
+    ['caption','media','both','story'].forEach(t => document.getElementById('chip-'+t).classList.remove('selected'));
+    document.getElementById('chip-story').style.display = storyList(post).length ? '' : 'none';
     // pre-select chip if editing existing rejection
     const existing = state[num].note || '';
     if (existing.startsWith('[كابشن]') || existing.startsWith('[caption]')) selectChip('caption', true);
     else if (existing.startsWith('[ميديا]') || existing.startsWith('[media]')) selectChip('media', true);
     else if (existing.startsWith('[الاثنين]') || existing.startsWith('[both]')) selectChip('both', true);
+    else if (existing.startsWith('[ستوري]')) selectChip('story', true);
     // strip prefix from textarea value
     const noteBody = existing.replace(/^\[[^\]]+\]\s*/, '');
     document.getElementById('modal-textarea').value = noteBody;
@@ -1119,7 +1196,7 @@ function closeModal() {
 let selectedEditType = null;
 function selectChip(type, silent) {
     selectedEditType = type;
-    ['caption','media','both'].forEach(t => document.getElementById('chip-'+t).classList.remove('selected'));
+    ['caption','media','both','story'].forEach(t => document.getElementById('chip-'+t).classList.remove('selected'));
     document.getElementById('chip-'+type).classList.add('selected');
     if (!silent) document.getElementById('modal-textarea').focus();
 }
@@ -1136,7 +1213,7 @@ function confirmReject() {
         return;
     }
     const rawNote = document.getElementById('modal-textarea').value.trim();
-    const labelMap = { caption:'كابشن', media:'ميديا', both:'الاثنين' };
+    const labelMap = { caption:'كابشن', media:'ميديا', both:'الاثنين', story:'ستوري' };
     const note = `[${labelMap[selectedEditType]}] ${rawNote}`;
     state[num] = { status:'rejected', note };
     saveState();

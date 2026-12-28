@@ -1043,6 +1043,10 @@ async function savePost() {
   else if (type === 'carousel') { post.images = slides.slice(); post.img = slides[0]; }
   else post.img = url;
 
+  // ستوريات اليوم ما إلها حقل بهالنموذج — خلّيها زي ما هي عند تعديل البوست
+  const old = editingIdx !== null ? posts[editingIdx] : null;
+  if (old && Array.isArray(old.stories)) post.stories = old.stories.map(u => (old.video && u === old.video && post.video) ? post.video : u);
+
   if (editingIdx !== null) {
     posts[editingIdx] = post;
   } else {
